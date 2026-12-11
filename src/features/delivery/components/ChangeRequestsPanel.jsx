@@ -566,10 +566,15 @@ export default function ChangeRequestsPanel({ userId = "", compact = false }) {
                         {selected.status === "CANCELLED" && "Cancelled by the rider"}
                         {selected.decidedAt ? ` · ${formatDateTime(selected.decidedAt)}` : ""}
                       </span>
-                      {selected.decidedBy && (
+                      {selected.decidedBy && selected.status !== "CANCELLED" && (
                         <span className="text-slate-500 block">By admin {selected.decidedBy}</span>
                       )}
-                      {selected.reason && <p className="font-medium text-slate-700">Reason: {selected.reason}</p>}
+                      {/* `decisionReason` carries e.g. "Account deleted by the partner" on CANCELLED requests */}
+                      {(selected.decisionReason || selected.reason) && (
+                        <p className="font-medium text-slate-700">
+                          Reason: {selected.decisionReason || selected.reason}
+                        </p>
+                      )}
                     </div>
                   )}
 

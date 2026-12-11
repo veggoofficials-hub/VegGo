@@ -3,6 +3,7 @@ import { ACCOUNT_ENDPOINTS } from '../../../constants/endpoints.constants';
 
 export const BLOCK_REASON_MAX = 500;
 export const UNBLOCK_NOTE_MAX = 500;
+export const ARCHIVE_DELETE_NOTE_MAX = 500;
 
 /**
  * Block body (Frontend Guide §6.2).
@@ -63,6 +64,39 @@ export const getDeletedAccounts = async (params = {}) => {
 export const getDeletedAccountById = async (archiveId) => {
   const response = await apiClient.get(
     ACCOUNT_ENDPOINTS.DELETED_ACCOUNT_BY_ID(archiveId)
+  );
+  return response.data;
+};
+
+/**
+ * Purged-account archive (Frontend Guide v2 §7.2):
+ * GET /api/admin/deleted-accounts/{id}/archive
+ * `deletedAccountId` is the Deleted Accounts ROW id (same id as the list).
+ * 404 DELETED_ACCOUNT_NOT_FOUND = unknown id,
+ * 404 ARCHIVE_NOT_FOUND         = row not purged / nothing archived.
+ */
+export const getDeletedAccountArchive = async (deletedAccountId) => {
+  const response = await apiClient.get(
+    ACCOUNT_ENDPOINTS.DELETED_ACCOUNT_ARCHIVE(deletedAccountId)
+  );
+  return response.data;
+};
+
+/**
+ * Permanently delete the archive (Frontend Guide v2 §7.3). IRREVERSIBLE.
+ * POST /api/admin/deleted-accounts/{id}/archive/permanent-delete
+ * Body is optional: { note } (max 500). 409 ARCHIVE_ALREADY_DELETED if repeated.
+ */
+export const permanentlyDeleteDeletedAccountArchive = async (
+  deletedAccountId,
+  { note } = {}
+) => {
+  const cleanNote = String(note ?? '').trim();
+  const body = cleanNote ? { note: cleanNote.slice(0, ARCHIVE_DELETE_NOTE_MAX) } : {};
+
+  const response = await apiClient.post(
+    ACCOUNT_ENDPOINTS.DELETED_ACCOUNT_ARCHIVE_PERMANENT_DELETE(deletedAccountId),
+    body
   );
   return response.data;
 };

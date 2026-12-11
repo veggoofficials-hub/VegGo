@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import PageHeader from '../../../components/common/PageHeader';
 import EmptyState from '../../../components/common/EmptyState';
@@ -6,6 +6,7 @@ import { ROUTES } from '../../../constants/routes.constants';
 import { getApiErrorCode, getApiErrorMessage } from '../../../utils/apiError';
 import AccountFilterPills from '../components/AccountFilterPills';
 import AccountPagination from '../components/AccountPagination';
+import ArchiveModal from '../components/ArchiveModal';
 import {
   getDeletedAccounts,
   getDeletedAccountById,
@@ -14,6 +15,7 @@ import { ROLE_LABELS, formatDateOnly, formatDateTime } from '../utils/accountFla
 import useDebouncedValue from '../utils/useDebouncedValue';
 import {
   AlertCircle,
+  Archive,
   CheckCircle2,
   Clock,
   RefreshCw,
@@ -112,6 +114,56 @@ function StatusBadge({ status, size = 11 }) {
   );
 }
 
+/**
+ * Archive block (Frontend Guide v2 §7.1). `row.archive` is optional:
+ *  - absent                      -> not purged, or nothing was archived
+ *  - status ARCHIVED             -> "Archived data (N)" + View button
+ *  - status PERMANENTLY_DELETED  -> "Archive deleted"
+ */
+function ArchiveBadge({ row, onOpen }) {
+  const archive = row?.archive;
+  if (!archive) return null;
+
+  if (archive.status === 'PERMANENTLY_DELETED') {
+    const when = archive.permanentlyDeletedAt
+      ? ` on ${formatDateOnly(archive.permanentlyDeletedAt)}`
+      : '';
+
+    return (
+      <span
+        title={`The saved bank details and documents were permanently deleted${when}.`}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap bg-slate-100 text-slate-500 border-slate-200"
+      >
+        <Archive size={11} />
+        Archive deleted
+      </span>
+    );
+  }
+
+  if (archive.status === 'ARCHIVED') {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span
+          title="Removed bank details and documents are kept, waiting for an admin decision."
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap bg-violet-50 text-violet-700 border-violet-200"
+        >
+          <Archive size={11} />
+          Archived data ({archive.itemCount ?? 0})
+        </span>
+        <button
+          type="button"
+          onClick={() => onOpen?.(row)}
+          className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white text-violet-700 border border-violet-200 hover:bg-violet-600 hover:text-white hover:border-violet-600 cursor-pointer transition-all"
+        >
+          View
+        </button>
+      </span>
+    );
+  }
+
+  return null;
+}
+
 function ReturnedNote({ row }) {
   if (!row?.returned) return null;
 
@@ -165,7 +217,7 @@ function DetailField({ label, children }) {
   );
 }
 
-function DetailModal({ row, loading, error, onClose }) {
+function DetailModal({ row, loading, error, onClose, onOpenArchive }) {
   const labels = ORDERS_LABEL[row?.role] || ORDERS_LABEL.CUSTOMER;
   const amount = labels.amount ? formatMoney(row?.totalAmount) : null;
 
@@ -224,6 +276,15 @@ function DetailModal({ row, loading, error, onClose }) {
           </div>
 
           <ReturnedNote row={row} />
+
+          {row?.archive && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                Archive
+              </span>
+              <ArchiveBadge row={row} onOpen={onOpenArchive} />
+            </div>
+          )}
 
           <p className="text-[11px] text-slate-500 font-medium bg-slate-50 border border-slate-100 rounded-xl p-3 leading-relaxed">
             Phone, e-mail and name below are the real values captured at deletion
@@ -310,6 +371,22 @@ export default function DeletedAccounts() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [detail, setDetail] = useState(null); // { row, loading, error }
+  const [archiveRow, setArchiveRow] = useState(null); // list row whose archive is open
+
+  // Stable identities: ArchiveModal must not refetch when this page re-renders.
+  const handleArchiveStale = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  // After a permanent delete, update the row in the list and in the open detail.
+  const handleArchiveDeleted = useCallback((rowId, summary) => {
+    const patchRow = (item) =>
+      item && item.id === rowId
+        ? { ...item, archive: { ...(item.archive || {}), ...summary } }
+        : item;
+
+    setRows((current) => current.map(patchRow));
+    setDetail((current) => (current ? { ...current, row: patchRow(current.row) } : current));
+    setArchiveRow((current) => patchRow(current));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -490,6 +567,11 @@ export default function DeletedAccounts() {
                     <td className="py-4 px-5">
                       <StatusBadge status={row.status} />
                       <ReturnedNote row={row} />
+                      {row.archive && (
+                        <div className="mt-1.5">
+                          <ArchiveBadge row={row} onOpen={setArchiveRow} />
+                        </div>
+                      )}
                     </td>
                     <td className="py-4 px-5">
                       <OrdersCell row={row} />
@@ -533,6 +615,12 @@ export default function DeletedAccounts() {
 
                 <ReturnedNote row={row} />
 
+                {row.archive && (
+                  <div>
+                    <ArchiveBadge row={row} onOpen={setArchiveRow} />
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between pt-2 border-t border-slate-200/60">
                   <OrdersCell row={row} />
                   <button
@@ -563,6 +651,16 @@ export default function DeletedAccounts() {
           loading={detail.loading}
           error={detail.error}
           onClose={() => setDetail(null)}
+          onOpenArchive={setArchiveRow}
+        />
+      )}
+
+      {archiveRow && (
+        <ArchiveModal
+          row={archiveRow}
+          onClose={() => setArchiveRow(null)}
+          onStale={handleArchiveStale}
+          onDeleted={(summary) => handleArchiveDeleted(archiveRow.id, summary)}
         />
       )}
     </div>

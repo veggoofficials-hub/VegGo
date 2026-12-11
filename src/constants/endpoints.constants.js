@@ -119,6 +119,11 @@ export const ACCOUNT_ENDPOINTS = Object.freeze({
   BLOCK_HISTORY: '/api/admin/blocks',
   DELETED_ACCOUNTS: '/api/admin/deleted-accounts',
   DELETED_ACCOUNT_BY_ID: (archiveId) => `/api/admin/deleted-accounts/${archiveId}`,
+  // `deletedAccountId` is the Deleted Accounts ROW id (same id as the list/detail).
+  DELETED_ACCOUNT_ARCHIVE: (deletedAccountId) =>
+    `/api/admin/deleted-accounts/${deletedAccountId}/archive`,
+  DELETED_ACCOUNT_ARCHIVE_PERMANENT_DELETE: (deletedAccountId) =>
+    `/api/admin/deleted-accounts/${deletedAccountId}/archive/permanent-delete`,
 });
 
 // Unified Endpoints Registry

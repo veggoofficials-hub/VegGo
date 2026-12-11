@@ -14,6 +14,8 @@ const FALLBACK_MESSAGES = Object.freeze({
   INVALID_STATUS_FILTER: 'Invalid status filter.',
   INVALID_ACTION_FILTER: 'Invalid action filter.',
   DELETED_ACCOUNT_NOT_FOUND: 'This deleted-account record could not be found.',
+  ARCHIVE_NOT_FOUND: 'There is no archived data for this account (it is not purged, or nothing was archived).',
+  ARCHIVE_ALREADY_DELETED: 'This archive was already permanently deleted. The list has been refreshed.',
 });
 
 // Errors that mean the row on screen is out of date and should be reloaded.
@@ -21,6 +23,9 @@ const STALE_ROW_CODES = Object.freeze([
   'USER_NOT_FOUND',
   'ACCOUNT_ALREADY_BLOCKED',
   'ACCOUNT_NOT_BLOCKED',
+  'DELETED_ACCOUNT_NOT_FOUND',
+  'ARCHIVE_NOT_FOUND',
+  'ARCHIVE_ALREADY_DELETED',
 ]);
 
 export const getApiErrorCode = (error) =>

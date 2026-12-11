@@ -104,9 +104,17 @@ const getAccountHolder = (item) => {
   );
 };
 
+// Live bank account first; `bankNameSnapshot` is what the payout kept once the
+// user was purged and `bankAccount` became null (Frontend Guide v2 §7.6).
 const getBankName = (item) => {
   const bank = getBankAccount(item);
-  return bank?.bankName || item?.bankName || "N/A";
+  return bank?.bankName || item?.bankName || item?.bankNameSnapshot || "N/A";
+};
+
+const getAccountLast4 = (item) => {
+  const value = item?.bankAccountLast4;
+  if (value === null || value === undefined || value === "") return "";
+  return String(value).slice(-4);
 };
 
 const getIfsc = (item) => {
@@ -131,6 +139,33 @@ const maskAccountNumber = (accountNumber) => {
   if (value.length <= 4) return value;
   return `${"*".repeat(value.length - 4)}${value.slice(-4)}`;
 };
+
+// Account number for the table: masked full number, else "••••9012" from the snapshot.
+const getAccountMasked = (item) => {
+  const full = getAccountNumber(item);
+  if (full !== "N/A") return maskAccountNumber(full);
+  const last4 = getAccountLast4(item);
+  return last4 ? `••••${last4}` : "N/A";
+};
+
+// Account number for the detail view: full number when still stored, else "••••9012".
+const getAccountDetail = (item) => {
+  const full = getAccountNumber(item);
+  if (full !== "N/A") return full;
+  const last4 = getAccountLast4(item);
+  return last4 ? `••••${last4}` : "N/A";
+};
+
+// "HDFC Bank ••••9012" for compact (mobile) rows.
+const getBankLabel = (item) => {
+  const last4 = getAccountLast4(item);
+  return last4 ? `${getBankName(item)} ••••${last4}` : getBankName(item);
+};
+
+// True when only the snapshot is left (user purged -> full account was archived).
+const hasOnlyBankSnapshot = (item) =>
+  getAccountNumber(item) === "N/A" &&
+  Boolean(item?.bankNameSnapshot || getAccountLast4(item));
 
 const StatusBadge = ({ status }) => {
   const normalized = String(status || "PENDING").toUpperCase();
@@ -251,6 +286,7 @@ export default function PayoutRequests({ embedded = false }) {
       const amount = String(getAmount(item));
       const accountHolder = getAccountHolder(item).toLowerCase();
       const bankName = getBankName(item).toLowerCase();
+      const last4 = getAccountLast4(item);
 
       // Role filter
       let matchesRole = true;
@@ -277,6 +313,7 @@ export default function PayoutRequests({ embedded = false }) {
         amount.includes(query) ||
         accountHolder.includes(query) ||
         bankName.includes(query) ||
+        last4.includes(query) ||
         status.toLowerCase().includes(query);
 
       return matchesRole && matchesStatus && matchesSearch;
@@ -472,7 +509,7 @@ export default function PayoutRequests({ embedded = false }) {
         <Search className="absolute left-4 top-3.5 text-slate-400" size={18} />
         <input
           type="text"
-          placeholder="Search payout requests by request ID, beneficiary name, bank, or status..."
+          placeholder="Search payout requests by request ID, beneficiary name, bank, last 4 digits, or status..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all placeholder:text-slate-400 shadow-2xs"
@@ -576,7 +613,7 @@ export default function PayoutRequests({ embedded = false }) {
                           {getBankName(item)}
                         </div>
                         <div className="mt-0.5 truncate text-[10px] text-slate-600 font-mono">
-                          {maskAccountNumber(getAccountNumber(item))}
+                          {getAccountMasked(item)}
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono">
                           IFSC: {getIfsc(item)}
@@ -701,7 +738,7 @@ export default function PayoutRequests({ embedded = false }) {
                   <div className="flex items-center justify-between text-xs">
                     <div>
                       <div className="font-bold text-slate-900">{getAccountHolder(item)}</div>
-                      <div className="text-[10px] text-slate-500">{getBankName(item)}</div>
+                      <div className="text-[10px] text-slate-500">{getBankLabel(item)}</div>
                     </div>
                     <div className="text-right">
                       <div className="font-mono font-black text-emerald-700 text-sm">
@@ -854,7 +891,7 @@ export default function PayoutRequests({ embedded = false }) {
                   <div className="flex justify-between">
                     <span className="text-slate-500">Account Number</span>
                     <span className="font-mono font-bold text-slate-800">
-                      {getAccountNumber(selectedPayout)}
+                      {getAccountDetail(selectedPayout)}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -863,6 +900,13 @@ export default function PayoutRequests({ embedded = false }) {
                       {getIfsc(selectedPayout)}
                     </span>
                   </div>
+                  {hasOnlyBankSnapshot(selectedPayout) && (
+                    <p className="pt-2 text-[11px] font-medium leading-relaxed text-slate-500">
+                      The full bank account is no longer stored here (the account was purged and its
+                      details were moved to the admin archive). Showing the saved bank name and last 4
+                      digits.
+                    </p>
+                  )}
                 </div>
               </div>
 

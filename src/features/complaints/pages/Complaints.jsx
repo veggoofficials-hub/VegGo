@@ -149,6 +149,15 @@ const getComplainantName = (item) =>
   item?.vendorName ||
   "N/A";
 
+const getComplainantPhone = (item) =>
+  item?.userPhone || item?.complainantPhone || item?.phone || item?.user?.phone || "";
+
+const getComplainantEmail = (item) =>
+  item?.userEmail || item?.complainantEmail || item?.email || item?.user?.email || "";
+
+// ACTIVE | DELETED (inside the reactivation window) | PURGED | "" (unknown / absent)
+const getAccountStatus = (item) => String(item?.accountStatus || "").toUpperCase();
+
 const getComplainantId = (item) =>
   String(item?.userId || item?.complainantId || item?.raisedById || item?.user?.id || item?.customerId || item?.vendorId || "");
 
@@ -216,6 +225,34 @@ const StatusBadge = ({ status }) => {
     >
       <Icon size={12} />
       {current.label}
+    </span>
+  );
+};
+
+const ACCOUNT_STATUS_META = {
+  DELETED: {
+    label: "Deleted account",
+    className: "border-amber-200 bg-amber-50 text-amber-800",
+    hint: "This user deleted their account. It can still be restored if they log in inside the retention window.",
+  },
+  PURGED: {
+    label: "Purged account",
+    className: "border-slate-200 bg-slate-100 text-slate-600",
+    hint: "This account was permanently removed. Details come from the deletion log.",
+  },
+};
+
+// Only DELETED / PURGED get a badge. ACTIVE or unknown renders nothing.
+const AccountStatusBadge = ({ status }) => {
+  const meta = ACCOUNT_STATUS_META[status];
+  if (!meta) return null;
+
+  return (
+    <span
+      title={meta.hint}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold ${meta.className}`}
+    >
+      {meta.label}
     </span>
   );
 };
@@ -397,8 +434,11 @@ export default function Complaints({ embedded = false }) {
       await updateComplaintStatus(id, newStatus, notes);
 
       const ticket = getTicket(selectedComplaint) || `#${id.slice(-8)}`;
+      // Deleted / purged users have no push tokens, so do not claim they were notified.
+      const accountGone = ["DELETED", "PURGED"].includes(getAccountStatus(selectedComplaint));
       setSuccessMessage(
-        `Complaint ${ticket} marked as ${humanize(newStatus)}. The complainant has been notified.`
+        `Complaint ${ticket} marked as ${humanize(newStatus)}.` +
+          (accountGone ? "" : " The complainant has been notified.")
       );
 
       closeDetails();
@@ -622,8 +662,11 @@ export default function Complaints({ embedded = false }) {
                       {/* Complainant */}
                       <td className="overflow-hidden px-3 py-4">
                         <div className="min-w-0">
-                          <div className="truncate font-bold text-slate-800">
-                            {getComplainantName(item)}
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            <span className="max-w-full truncate font-bold text-slate-800">
+                              {getComplainantName(item)}
+                            </span>
+                            <AccountStatusBadge status={getAccountStatus(item)} />
                           </div>
                           <div className="mt-0.5 truncate text-[10px] text-slate-400 font-mono">
                             ID: {getComplainantId(item) || "N/A"}
@@ -712,6 +755,11 @@ export default function Complaints({ embedded = false }) {
                       {getComplainantName(item)} • {meta.label} •{" "}
                       {humanize(getCategory(item)) || "General"}
                     </div>
+                    {getAccountStatus(item) && (
+                      <div className="mt-1">
+                        <AccountStatusBadge status={getAccountStatus(item)} />
+                      </div>
+                    )}
                     <div className="text-[10px] text-slate-400 mt-0.5">
                       {formatDate(getCreatedAt(item))}
                     </div>
@@ -810,11 +858,30 @@ export default function Complaints({ embedded = false }) {
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 font-semibold">Complainant</span>
-                    <span className="font-bold text-slate-800">
-                      {getComplainantName(selectedComplaint)} (
-                      {getRoleMeta(getRole(selectedComplaint)).label})
+                    <span className="flex flex-wrap items-center justify-end gap-1.5 text-right font-bold text-slate-800">
+                      <span>
+                        {getComplainantName(selectedComplaint)} (
+                        {getRoleMeta(getRole(selectedComplaint)).label})
+                      </span>
+                      <AccountStatusBadge status={getAccountStatus(selectedComplaint)} />
                     </span>
                   </div>
+                  {getComplainantPhone(selectedComplaint) && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500 font-semibold">Phone</span>
+                      <span className="font-mono font-bold text-slate-800">
+                        {getComplainantPhone(selectedComplaint)}
+                      </span>
+                    </div>
+                  )}
+                  {getComplainantEmail(selectedComplaint) && (
+                    <div className="flex justify-between items-center gap-3">
+                      <span className="text-slate-500 font-semibold">E-mail</span>
+                      <span className="truncate font-bold text-slate-800">
+                        {getComplainantEmail(selectedComplaint)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 font-semibold">Category</span>
                     <span className="font-bold text-slate-800">
